@@ -13,6 +13,8 @@ import org.daivu.blogsystem.entity.PostLike;
 import org.daivu.blogsystem.entity.User;
 import org.daivu.blogsystem.exception.AppException;
 import org.daivu.blogsystem.exception.ErrorCode;
+import org.daivu.blogsystem.messaging.PostEventPublisher;
+import org.daivu.blogsystem.messaging.PostLikedEvent;
 import org.daivu.blogsystem.repository.PostLikeRepository;
 import org.daivu.blogsystem.repository.PostRepository;
 import org.daivu.blogsystem.security.CurrentUserProvider;
@@ -28,11 +30,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -46,6 +50,7 @@ public class PostServiceImpl implements PostService {
     private final CurrentUserProvider currentUserProvider;
     private final FileStorageService fileStorageService;
     private final AttachmentService attachmentService;
+    private final PostEventPublisher postEventPublisher;
 
     @Override
     @Transactional
@@ -142,9 +147,14 @@ public class PostServiceImpl implements PostService {
         Post post = postRepository.findByIdAndAuthorDeletedAtIsNull(id)
                 .orElseThrow(() -> new AppException(ErrorCode.POST_NOT_FOUND));
 
-        // Idempotent: like lần 2 không lỗi, không tạo bản ghi mới. Được phép like bài của chính mình.
         if (!postLikeRepository.existsByPostIdAndUserId(post.getId(), current.getId())) {
             postLikeRepository.save(PostLike.builder().post(post).user(current).build());
+
+            if (!post.getAuthor().getId().equals(current.getId())) {
+                postEventPublisher.publishPostLiked(new PostLikedEvent(
+                        UUID.randomUUID().toString(), post.getId(), current.getId(),
+                        post.getAuthor().getId(), Instant.now()));
+            }
         }
         return new LikeResponse(post.getId(), true, postLikeRepository.countByPostId(post.getId()));
     }

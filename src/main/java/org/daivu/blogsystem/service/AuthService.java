@@ -9,7 +9,7 @@ public interface AuthService {
 
     UserResponse register(RegisterRequest request);
 
-    AuthResponse login(LoginRequest request);
+    AuthResponse login(LoginRequest request, String clientIp);
 
     void logout(String token);
 }

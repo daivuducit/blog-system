@@ -3,6 +3,7 @@ package org.daivu.blogsystem.exception;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -27,8 +28,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AppException.class)
     public ResponseEntity<ErrorResponse> handleAppException(AppException ex, HttpServletRequest request) {
         ErrorCode code = ex.getErrorCode();
-        return ResponseEntity.status(code.getStatus())
-                .body(ErrorResponse.of(code, request.getRequestURI(), ex.getDetails()));
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(code.getStatus());
+        if (code == ErrorCode.TOO_MANY_LOGIN_ATTEMPTS && ex.getDetails() != null
+                && ex.getDetails().containsKey("retryAfterSeconds")) {
+            response.header(HttpHeaders.RETRY_AFTER, ex.getDetails().get("retryAfterSeconds"));
+        }
+        return response.body(ErrorResponse.of(code, request.getRequestURI(), ex.getDetails()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

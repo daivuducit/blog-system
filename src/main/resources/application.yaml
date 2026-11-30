@@ -2,12 +2,14 @@ spring:
   application:
     name: blog-system
 
+  # Profile 'local': đọc application-local.yaml (đã .gitignore) nếu bạn đặt mật khẩu DB / khóa JWT thật ở đó
   profiles:
     active:
       - local
 
   datasource:
     url: jdbc:mysql://localhost:3306/blog_system?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Bangkok
+    # Giá trị thật đặt trong biến môi trường (hoặc application-local.yaml đã được .gitignore)
     username: ${DB_USERNAME:root}
     password: ${DB_PASSWORD:change-me}
   jpa:
@@ -18,21 +20,69 @@ spring:
       hibernate:
         format_sql: true
 
+  # ----- Tuần 2: upload file -----
   servlet:
     multipart:
-      max-file-size: 5MB
-      max-request-size: 6MB
+      max-file-size: 5MB       # kích thước tối đa của 1 file
+      max-request-size: 6MB    # kích thước tối đa của cả request
 
+  # ----- Tuần 3: Kafka -----
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 3000          # Kafka sập thì không treo request quá 3 giây
+        delivery.timeout.ms: 10000
+        request.timeout.ms: 5000
+    consumer:
+      group-id: blog-notification
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+  # ----- Tuần 3: gửi mail (dev: Mailpit ở localhost:1025, xem mail tại http://localhost:8025) -----
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+
+  # ----- Tuần 2: phân trang -----
   data:
     web:
       pageable:
-        default-page-size: 10
-        max-page-size: 50
+        default-page-size: 10  # không gửi ?size thì lấy 10 bản ghi
+        max-page-size: 50      # client xin size lớn hơn sẽ bị cắt về 50
 
 app:
   jwt:
     secret: ${JWT_SECRET:dev-only-secret-change-me-at-least-32-characters}
     expiration-ms: 3600000
   upload:
-    dir: uploads
+    dir: uploads                                            # thư mục lưu file (tính từ thư mục chạy app)
     allowed-extensions: jpg,jpeg,png,gif,webp,pdf,txt,doc,docx
+
+  # ----- Tuần 3 -----
+  redis:
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+    password: ${REDIS_PASSWORD:}
+    database: 0
+  cache:
+    auth-user-ttl-seconds: 600        # cache thông tin user cho authentication: 10 phút
+  rate-limit:
+    login:
+      max-failures: 5                 # sai quá 5 lần ...
+      window-seconds: 900             # ... trong 15 phút thì bị khóa đến hết khoảng này
+  kafka:
+    topics:
+      post-liked: post.liked
+  notification:
+    like-dedupe-hours: 24             # cùng một người like lại cùng một bài trong 24h chỉ gửi 1 mail
+  mail:
+    enabled: ${MAIL_ENABLED:false}    # false: chỉ ghi log nội dung mail, true: gửi thật qua SMTP
+    from: ${MAIL_FROM:no-reply@blog-system.local}

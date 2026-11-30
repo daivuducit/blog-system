@@ -10,14 +10,16 @@ import lombok.RequiredArgsConstructor;
 import org.daivu.blogsystem.exception.ErrorCode;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.List;
+import java.util.Optional;
 
 @Component
 @RequiredArgsConstructor
@@ -28,7 +30,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final JwtService jwtService;
-    private final CustomUserDetailsService userDetailsService;
+    private final AuthUserCache authUserCache;
     private final TokenBlacklistService tokenBlacklistService;
 
     @Override
@@ -44,18 +46,26 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 Claims claims = jwtService.decodeJwt(token);
 
                 if (!tokenBlacklistService.isBlacklisted(claims.getId())) {
-                    UserDetails userDetails = userDetailsService.loadUserByUsername(claims.getSubject());
-                    if (userDetails.isEnabled()) {
-                        UsernamePasswordAuthenticationToken authentication =
-                                new UsernamePasswordAuthenticationToken(
-                                        userDetails, null, userDetails.getAuthorities());
-                        authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                        SecurityContextHolder.getContext().setAuthentication(authentication);
-                    } else {
-                        request.setAttribute(AUTH_ERROR_ATTRIBUTE, ErrorCode.ACCOUNT_DISABLED);
+                    Optional<CachedAuthUser> cached = authUserCache.find(claims.getSubject());
+                    if (cached.isPresent()) {
+                        CachedAuthUser user = cached.get();
+                        if (user.enabled()) {
+                            UserDetails userDetails = org.springframework.security.core.userdetails.User.builder()
+                                    .username(user.username())
+                                    .password("")
+                                    .authorities(List.of(new SimpleGrantedAuthority("ROLE_" + user.role())))
+                                    .build();
+                            UsernamePasswordAuthenticationToken authentication =
+                                    new UsernamePasswordAuthenticationToken(
+                                            userDetails, null, userDetails.getAuthorities());
+                            authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                            SecurityContextHolder.getContext().setAuthentication(authentication);
+                        } else {
+                            request.setAttribute(AUTH_ERROR_ATTRIBUTE, ErrorCode.ACCOUNT_DISABLED);
+                        }
                     }
                 }
-            } catch (JwtException | IllegalArgumentException | UsernameNotFoundException ex) {
+            } catch (JwtException | IllegalArgumentException ex) {
                 SecurityContextHolder.clearContext();
             }
         }

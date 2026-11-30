@@ -17,6 +17,7 @@ public enum ErrorCode {
     UNAUTHENTICATED(HttpStatus.UNAUTHORIZED, "Authentication is required, or the access token is invalid or expired."),
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "Invalid username or password."),
     ACCOUNT_DISABLED(HttpStatus.FORBIDDEN, "Your account has been disabled. Please contact the administrator."),
+    TOO_MANY_LOGIN_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "Too many failed login attempts. Please try again later."),
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "You do not have permission to perform this action."),
     NOT_RESOURCE_OWNER(HttpStatus.FORBIDDEN, "Only the owner of this resource can perform this action."),
 
