@@ -12,6 +12,7 @@ import org.daivu.blogsystem.exception.AppException;
 import org.daivu.blogsystem.exception.ErrorCode;
 import org.daivu.blogsystem.repository.UserRepository;
 import org.daivu.blogsystem.security.JwtService;
+import org.daivu.blogsystem.security.LoginRateLimiter;
 import org.daivu.blogsystem.security.TokenBlacklistService;
 import org.daivu.blogsystem.service.AuthService;
 import org.daivu.blogsystem.util.UsernameUtils;
@@ -34,6 +35,7 @@ public class AuthServiceImpl implements AuthService {
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
     private final TokenBlacklistService tokenBlacklistService;
+    private final LoginRateLimiter loginRateLimiter;
 
     @Override
     @Transactional
@@ -61,8 +63,10 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional(readOnly = true)
-    public AuthResponse login(LoginRequest request) {
+    public AuthResponse login(LoginRequest request, String clientIp) {
         String username = UsernameUtils.normalize(request.username());
+
+        loginRateLimiter.assertNotLocked(clientIp, username);
 
         Authentication authentication;
         try {
@@ -75,8 +79,14 @@ public class AuthServiceImpl implements AuthService {
             if (passwordCorrect) {
                 throw new AppException(ErrorCode.ACCOUNT_DISABLED);
             }
+            loginRateLimiter.recordFailure(clientIp, username);
             throw new BadCredentialsException("Invalid credentials");
+        } catch (BadCredentialsException e) {
+            loginRateLimiter.recordFailure(clientIp, username);
+            throw e;
         }
+
+        loginRateLimiter.reset(clientIp, username);
 
         UserDetails principal = (UserDetails) authentication.getPrincipal();
         User user = userRepository.findByUsernameAndDeletedAtIsNull(principal.getUsername())

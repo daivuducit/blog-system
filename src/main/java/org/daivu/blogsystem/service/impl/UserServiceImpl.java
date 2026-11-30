@@ -12,6 +12,7 @@ import org.daivu.blogsystem.entity.User;
 import org.daivu.blogsystem.exception.AppException;
 import org.daivu.blogsystem.exception.ErrorCode;
 import org.daivu.blogsystem.repository.UserRepository;
+import org.daivu.blogsystem.security.AuthUserCache;
 import org.daivu.blogsystem.security.CurrentUserProvider;
 import org.daivu.blogsystem.service.UserService;
 import org.daivu.blogsystem.specification.UserSpecification;
@@ -37,6 +38,7 @@ public class UserServiceImpl implements UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final CurrentUserProvider currentUserProvider;
+    private final AuthUserCache authUserCache;
 
     @Override
     public UserResponse createUser(UserCreateRequest request) {
@@ -117,7 +119,9 @@ public class UserServiceImpl implements UserService {
             target.setEnabled(request.enabled());
         }
 
-        return UserResponse.from(userRepository.save(target));
+        User saved = userRepository.save(target);
+        authUserCache.evictAfterCommit(saved.getUsername());
+        return UserResponse.from(saved);
     }
 
     @Override
@@ -142,6 +146,7 @@ public class UserServiceImpl implements UserService {
 
         target.setDeletedAt(LocalDateTime.now());
         userRepository.save(target);
+        authUserCache.evictAfterCommit(target.getUsername());
     }
 
     private User findActiveById(Long id) {
