@@ -2,11 +2,15 @@ package org.daivu.blogsystem.dto.request;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import org.daivu.blogsystem.util.UsernameUtils;
 
 public record RegisterRequest(
         @NotBlank(message = "Username is required")
         @Size(min = 3, max = 50, message = "Username must be between 3 and 50 characters")
+        @Pattern(regexp = UsernameUtils.PATTERN,
+                message = "Username may only contain letters, numbers and underscores")
         String username,
 
         @NotBlank(message = "Email is required")

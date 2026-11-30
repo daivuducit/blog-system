@@ -1,5 +1,7 @@
 package org.daivu.blogsystem.service.impl;
 
+import io.jsonwebtoken.Claims;
+import lombok.RequiredArgsConstructor;
 import org.daivu.blogsystem.dto.request.LoginRequest;
 import org.daivu.blogsystem.dto.request.RegisterRequest;
 import org.daivu.blogsystem.dto.response.AuthResponse;
@@ -12,9 +14,10 @@ import org.daivu.blogsystem.repository.UserRepository;
 import org.daivu.blogsystem.security.JwtService;
 import org.daivu.blogsystem.security.TokenBlacklistService;
 import org.daivu.blogsystem.service.AuthService;
-import io.jsonwebtoken.Claims;
-import lombok.RequiredArgsConstructor;
+import org.daivu.blogsystem.util.UsernameUtils;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -35,7 +38,9 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public UserResponse register(RegisterRequest request) {
-        if (userRepository.existsByUsername(request.username())) {
+        String username = UsernameUtils.normalize(request.username());
+
+        if (userRepository.existsByUsername(username)) {
             throw new AppException(ErrorCode.USERNAME_EXISTED);
         }
         if (userRepository.existsByEmail(request.email())) {
@@ -43,11 +48,11 @@ public class AuthServiceImpl implements AuthService {
         }
 
         User user = User.builder()
-                .username(request.username())
+                .username(username)
                 .email(request.email())
                 .password(passwordEncoder.encode(request.password()))
                 .fullName(request.fullName())
-                .role(Role.USER) // đăng ký công khai luôn là USER
+                .role(Role.USER)
                 .enabled(true)
                 .build();
 
@@ -57,12 +62,24 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional(readOnly = true)
     public AuthResponse login(LoginRequest request) {
-        // Sai mật khẩu -> BadCredentialsException -> GlobalExceptionHandler trả 401
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.username(), request.password()));
+        String username = UsernameUtils.normalize(request.username());
+
+        Authentication authentication;
+        try {
+            authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(username, request.password()));
+        } catch (DisabledException e) {
+            boolean passwordCorrect = userRepository.findByUsernameAndDeletedAtIsNull(username)
+                    .map(user -> passwordEncoder.matches(request.password(), user.getPassword()))
+                    .orElse(false);
+            if (passwordCorrect) {
+                throw new AppException(ErrorCode.ACCOUNT_DISABLED);
+            }
+            throw new BadCredentialsException("Invalid credentials");
+        }
 
         UserDetails principal = (UserDetails) authentication.getPrincipal();
-        User user = userRepository.findByUsername(principal.getUsername())
+        User user = userRepository.findByUsernameAndDeletedAtIsNull(principal.getUsername())
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
 
         String token = jwtService.generateToken(principal);
@@ -72,7 +89,6 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public void logout(String token) {
-        // Đưa token vào blacklist đến khi hết hạn -> token này không dùng được nữa
         Claims claims = jwtService.decodeJwt(token);
         tokenBlacklistService.blacklist(claims.getId(), claims.getExpiration().toInstant());
     }

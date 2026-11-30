@@ -1,14 +1,17 @@
 package org.daivu.blogsystem.dto.request;
 
-import org.daivu.blogsystem.entity.Role;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import org.daivu.blogsystem.entity.Role;
+import org.daivu.blogsystem.util.UsernameUtils;
 
-/** Dùng cho API tạo user của ADMIN (được chọn role). */
 public record UserCreateRequest(
         @NotBlank(message = "Username is required")
         @Size(min = 3, max = 50, message = "Username must be between 3 and 50 characters")
+        @Pattern(regexp = UsernameUtils.PATTERN,
+                message = "Username may only contain letters, numbers and underscores")
         String username,
 
         @NotBlank(message = "Email is required")
@@ -22,7 +25,6 @@ public record UserCreateRequest(
         @Size(max = 100, message = "Full name must not exceed 100 characters")
         String fullName,
 
-        // Không truyền thì mặc định là USER
         Role role
 ) {
 }
