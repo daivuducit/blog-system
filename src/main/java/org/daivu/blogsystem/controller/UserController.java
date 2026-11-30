@@ -1,17 +1,20 @@
 package org.daivu.blogsystem.controller;
 
-import org.daivu.blogsystem.dto.request.UserCreateRequest;
-import org.daivu.blogsystem.dto.request.UserUpdateRequest;
-import org.daivu.blogsystem.dto.response.UserResponse;
-import org.daivu.blogsystem.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.daivu.blogsystem.dto.request.ChangePasswordRequest;
+import org.daivu.blogsystem.dto.request.UserCreateRequest;
+import org.daivu.blogsystem.dto.request.UserSearchCriteria;
+import org.daivu.blogsystem.dto.request.UserUpdateRequest;
+import org.daivu.blogsystem.dto.response.PageResponse;
+import org.daivu.blogsystem.dto.response.UserResponse;
+import org.daivu.blogsystem.entity.Role;
+import org.daivu.blogsystem.service.UserService;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/users")
@@ -28,13 +31,24 @@ public class UserController {
 
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<List<UserResponse>> getAll() {
-        return ResponseEntity.ok(userService.getAllUsers());
+    public ResponseEntity<PageResponse<UserResponse>> search(
+            @RequestParam(name = "keyword", required = false) String keyword,
+            @RequestParam(name = "role", required = false) Role role,
+            @RequestParam(name = "enabled", required = false) Boolean enabled,
+            Pageable pageable) {
+        UserSearchCriteria criteria = new UserSearchCriteria(keyword, role, enabled);
+        return ResponseEntity.ok(userService.searchUsers(criteria, pageable));
     }
 
     @GetMapping("/me")
     public ResponseEntity<UserResponse> me() {
         return ResponseEntity.ok(userService.getCurrentUser());
+    }
+
+    @PutMapping("/me/password")
+    public ResponseEntity<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
+        userService.changePassword(request);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{id}")
